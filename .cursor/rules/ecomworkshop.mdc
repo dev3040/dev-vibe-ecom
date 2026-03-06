@@ -1,0 +1,45 @@
+---
+alwaysApply: true
+---
+PERFORMANCE
+- Use OnPush change detection
+- Avoid unnecessary subscriptions
+- Use `defer` loading where needed
+- Optimize images and assets
+
+
+
+FORMS
+- Prefer Reactive Forms
+- Use typed forms
+- Use FormBuilder.nonNullable
+- Extract validation logic into reusable functions
+
+ROUTING
+- Use lazy loading for feature routes
+- Use functional route guards
+- Use route resolvers only when required
+- Avoid heavy logic in route guards
+
+SERVICES
+- Use `inject()` instead of constructor injection
+- Services should handle API & business logic
+- Keep services stateless where possible
+- Use HttpClient with typed responses
+- Centralize API endpoints in constants
+
+
+TEMPLATES
+- Use `@if`, `@for`, `@switch` control flow syntax
+- Avoid complex logic in HTML
+- Use async pipe instead of manual subscriptions
+- Use trackBy in loops
+- Use semantic HTML
+
+
+GENERAL
+- Use Angular 19 standalone components by default (no NgModules unless explicitly required)
+- Follow Angular Style Guide (official)
+- Prefer functional, readable, and maintainable code
+- Avoid over-engineering
+- Do not generate unused code
