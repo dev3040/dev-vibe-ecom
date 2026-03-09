@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { BehaviorSubject, Observable, tap, catchError, of } from 'rxjs';
+import { BehaviorSubject, Observable, tap, catchError, of, share, finalize } from 'rxjs';
 import { User, LoginResponse, RefreshTokenResponse } from './models/user.model';
 import { environment } from '../../environments/environment';
 
@@ -13,6 +13,7 @@ export class AuthService {
   private accessTokenSubject = new BehaviorSubject<string | null>(null);
   private refreshTokenSubject = new BehaviorSubject<string | null>(null);
   private currentUserSubject = new BehaviorSubject<User | null>(null);
+  private refreshTokenRequest$: Observable<RefreshTokenResponse | null> | null = null;
 
   public accessToken$ = this.accessTokenSubject.asObservable();
   public refreshToken$ = this.refreshTokenSubject.asObservable();
@@ -64,7 +65,11 @@ export class AuthService {
       return of(null);
     }
 
-    return this.http
+    if (this.refreshTokenRequest$) {
+      return this.refreshTokenRequest$;
+    }
+
+    this.refreshTokenRequest$ = this.http
       .post<RefreshTokenResponse>(`${this.apiUrl}/auth/refresh`, {
         refreshToken,
       })
@@ -76,7 +81,13 @@ export class AuthService {
           this.logout();
           return of(null);
         }),
+        finalize(() => {
+          this.refreshTokenRequest$ = null;
+        }),
+        share()
       );
+
+    return this.refreshTokenRequest$;
   }
 
   logout(): Observable<any> {
@@ -112,35 +123,47 @@ export class AuthService {
   setTokens(accessToken: string, refreshToken: string) {
     this.accessTokenSubject.next(accessToken);
     this.refreshTokenSubject.next(refreshToken);
-    sessionStorage.setItem('refreshToken', refreshToken);
+    localStorage.setItem('accessToken', accessToken);
+    localStorage.setItem('refreshToken', refreshToken);
     this.isAuthenticated$.next(true);
   }
 
   private setCurrentUser(user: User) {
     this.currentUserSubject.next(user);
+    localStorage.setItem('currentUser', JSON.stringify(user));
   }
 
   private loadTokensFromStorage() {
-    const refreshToken = sessionStorage.getItem('refreshToken');
+    const accessToken = localStorage.getItem('accessToken');
+    const refreshToken = localStorage.getItem('refreshToken');
+    const currentUser = localStorage.getItem('currentUser');
+
+    if (accessToken) {
+      this.accessTokenSubject.next(accessToken);
+    }
     if (refreshToken) {
       this.refreshTokenSubject.next(refreshToken);
+    }
+    if (currentUser) {
+      try {
+        const user = JSON.parse(currentUser);
+        this.currentUserSubject.next(user);
+        this.isAuthenticated$.next(true);
+      } catch (e) {
+        console.error('Error parsing user from localStorage', e);
+      }
     }
   }
 
   private checkAuthStatus() {
+    const accessToken = this.accessTokenSubject.value;
     const refreshToken = this.refreshTokenSubject.value;
-    if (refreshToken) {
+
+    if (!accessToken && refreshToken) {
       this.refreshToken().subscribe({
         next: (response) => {
           if (response) {
-            this.getCurrentUser().subscribe({
-              next: () => {
-                this.isAuthenticated$.next(true);
-              },
-              error: () => {
-                this.clearAuth();
-              },
-            });
+            this.getCurrentUser().subscribe();
           } else {
             this.clearAuth();
           }
@@ -148,6 +171,12 @@ export class AuthService {
         error: () => {
           this.clearAuth();
         },
+      });
+    } else if (accessToken) {
+      this.getCurrentUser().subscribe({
+        error: () => {
+          // Interceptor handles 401s and refreshes or logs out
+        }
       });
     }
   }
@@ -157,7 +186,9 @@ export class AuthService {
     this.refreshTokenSubject.next(null);
     this.currentUserSubject.next(null);
     this.isAuthenticated$.next(false);
-    sessionStorage.removeItem('refreshToken');
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('currentUser');
   }
 }
 
